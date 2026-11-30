@@ -1,0 +1,15 @@
+# 发布目录：构建产物，以及正式的剪贴板历史与记事本数据（dist/Clipboard++/data）
+dist/
+
+# 各轮的构建、测试数据、备份与截图；只保留根目录下的验证结果文档（build.ps1 会用到）
+artifacts/*
+!artifacts/*.md
+
+# 已不再使用的第三方依赖包（主程序不依赖任何第三方库）
+lib/
+
+# 任何位置的运行数据与临时文件
+data/
+*_wpftmp.csproj
+*.tmp
+*.user
