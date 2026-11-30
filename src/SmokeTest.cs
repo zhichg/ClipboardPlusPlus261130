@@ -98,6 +98,16 @@ namespace ClipboardPlusPlus
                         File.WriteAllText(Path.Combine(output, "ui-test-status.txt"), success ? "PASS" : "FAIL");
                         exitCode = success ? 0 : 1; Exit(); return;
                     }
+                    if (Array.IndexOf(Environment.GetCommandLineArgs(), "--notebook-view-test") >= 0)
+                    {
+                        await VerifyNotebookQuotes(output, assert);
+                        await VerifyPictureWindow(output, assert);
+                        await VerifyNotebookOpening(output, assert);
+                        if (reportNotebookOpening != null) report.AppendLine("INFO " + reportNotebookOpening);
+                        File.WriteAllText(Path.Combine(output, "ui-test-results.txt"), report.ToString(), Encoding.UTF8);
+                        File.WriteAllText(Path.Combine(output, "ui-test-status.txt"), success ? "PASS" : "FAIL");
+                        exitCode = success ? 0 : 1; Exit(); return;
+                    }
                     if (Array.IndexOf(Environment.GetCommandLineArgs(), "--checklist-edge-test") >= 0)
                     {
                         await VerifyChecklistClickAway(output, assert);
@@ -225,11 +235,15 @@ namespace ClipboardPlusPlus
                     await VerifyNotebookSearch(output, assert);
                     await VerifyNotebookTodos(output, assert);
                     await VerifySmartConvert(output, assert);
+                    await VerifyNotebookQuotes(output, assert);
                     await VerifyWorkspaceMemory(output, assert);
                     await VerifyRegexSearch(output, assert);
                     VerifyNotebookFolders(assert);
                     await VerifyNotebookTimestamp(output, assert);
                     await VerifyRichNotebooks(output, assert);
+                    await VerifyPictureWindow(output, assert);
+                    await VerifyNotebookOpening(output, assert);
+                    if (reportNotebookOpening != null) report.AppendLine("INFO " + reportNotebookOpening);
                     await VerifyNotebookChecklist(output, assert);
                     await VerifyChecklistClickAway(output, assert);
                     await VerifyChecklistBodyLines(output, assert);

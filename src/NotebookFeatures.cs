@@ -292,11 +292,7 @@ namespace ClipboardPlusPlus
         }
         private void ShowNotebookImage(BitmapSource bitmap)
         {
-            if (bitmap == null) return;
-            var dialog = NewDialog("记事本图片 · " + bitmap.PixelWidth + " × " + bitmap.PixelHeight, 860, 620);
-            dialog.ResizeMode = ResizeMode.CanResize; dialog.MinWidth = 400; dialog.MinHeight = 300;
-            dialog.Content = new ScrollViewer { Content = new Image { Source = bitmap, Stretch = Stretch.Uniform }, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(16) };
-            dialog.ShowDialog();
+            if (bitmap != null) ShowPicture("记事本图片 · " + bitmap.PixelWidth + " × " + bitmap.PixelHeight, bitmap);
         }
         private void ShowNotebookOutline()
         {
@@ -330,14 +326,15 @@ namespace ClipboardPlusPlus
                 int end = start + 1;
                 while (end < blocks.Length && !(blocks[end] is Paragraph && IsNotebookHeading((Paragraph)blocks[end]))) end++;
                 bool heading = blocks[start] is Paragraph && IsNotebookHeading((Paragraph)blocks[start]);
-                var content = new RichTextBox { IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 6, 0, 12), IsDocumentEnabled = true };
-                content.Document.PagePadding = new Thickness(0);
+                var content = new NotebookReadingBox { IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 6, 0, 12), IsDocumentEnabled = true };
                 NotebookImageOutline.Attach(content);
+                NotebookQuoteBar.Attach(content);
                 NotebookSearchHighlight.Attach(content, Get<TextBox>("NotebookSearch"));
                 var begin = heading && end > start + 1 ? blocks[start + 1].ElementStart : blocks[start].ElementStart;
-                using (var stream = new MemoryStream(NotebookChecklist.Save(new TextRange(begin, blocks[end - 1].ElementEnd), DataFormats.XamlPackage)))
-                    new TextRange(content.Document.ContentStart, content.Document.ContentEnd).Load(stream, DataFormats.XamlPackage);
-                NotebookChecklist.Restore(content.Document);
+                var document = new FlowDocument { PagePadding = new Thickness(0) };
+                NotebookPackage.Load(document, NotebookChecklist.Save(new TextRange(begin, blocks[end - 1].ElementEnd), DataFormats.XamlPackage));
+                NotebookChecklist.Restore(document);
+                content.Document = document;
                 var decorated = new AdornerDecorator { Child = content };
                 if (heading) container.Children.Add(new Expander { Header = new TextRange(blocks[start].ContentStart, blocks[start].ContentEnd).Text.Trim(), Content = decorated, IsExpanded = true, FontSize = 16, Margin = new Thickness(0, 4, 0, 6) });
                 else container.Children.Add(decorated);

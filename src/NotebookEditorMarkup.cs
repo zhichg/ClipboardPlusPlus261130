@@ -325,6 +325,16 @@ namespace ClipboardPlusPlus
             // A line's start mark counts only when the selection reaches the line's start; a whole line must be inside it.
             Func<int, int, bool> marks = (k, length) => { int[] limit; return !limits.TryGetValue(run[k], out limit) || limit[0] == 0 && limit[1] >= length; };
             Func<int, bool> whole = k => !limits.ContainsKey(run[k]);
+            // A line of ">" alone belongs to a quote when one is next to it, past other such lines: above it, where lines are
+            // already converted, or below it, about to be converted or a quote before.
+            Func<int, bool> blank = k => NotebookMarkup.QuoteBlank.IsMatch(masked[k]) && marks(k, masked[k].Length);
+            Func<int, bool> quoted = delegate(int k)
+            {
+                if (NotebookBlocks.IsQuote(run[k].PreviousBlock)) return true;
+                while (k + 1 < run.Count && blank(k + 1)) k++;
+                if (NotebookBlocks.IsQuote(run[k].NextBlock)) return true;
+                return k + 1 < run.Count && NotebookMarkup.QuoteMark.IsMatch(masked[k + 1]) && marks(k + 1, NotebookMarkup.QuoteMark.Match(masked[k + 1]).Length);
+            };
             for (int i = 0; i < run.Count;)
             {
                 var paragraph = run[i]; string line = masked[i];
@@ -403,9 +413,10 @@ namespace ClipboardPlusPlus
                     result.ListItems++; inline.Add(paragraph); i++; continue;
                 }
                 var quote = NotebookMarkup.QuoteMark.Match(line);
-                if (quote.Success && marks(i, quote.Length))
+                int mark = quote.Success && marks(i, quote.Length) ? quote.Length : blank(i) && quoted(i) ? line.Length : 0;
+                if (mark > 0)
                 {
-                    Cut(chars[i].At(0), chars[i].At(quote.Length)); Shift(limits, paragraph, quote.Length);
+                    Cut(chars[i].At(0), chars[i].At(mark)); Shift(limits, paragraph, mark);
                     NotebookBlocks.SetQuote(paragraph, true);
                     result.Quotes++; inline.Add(paragraph); i++; continue;
                 }

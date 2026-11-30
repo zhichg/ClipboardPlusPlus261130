@@ -27,14 +27,15 @@ namespace ClipboardPlusPlus
                 titleBar.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
                 {
                     if (FindAncestor<Button>(e.OriginalSource as DependencyObject) != null || e.LeftButton != MouseButtonState.Pressed) return;
-                    if (e.ClickCount == 2 && (dialog.ResizeMode == ResizeMode.CanResize || dialog.ResizeMode == ResizeMode.CanResizeWithGrip))
-                        dialog.WindowState = dialog.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                    if (e.ClickCount == 2 && dialog.ResizeMode == ResizeMode.CanResize) ToggleMaximized(dialog);
                     else dialog.DragMove();
                 };
+                ((Button)dialog.Template.FindName("DialogMaximizeButton", dialog)).Click += delegate { ToggleMaximized(dialog); };
             };
             dialog.CommandBindings.Add(new CommandBinding(SystemCommands.CloseWindowCommand, delegate { dialog.Close(); }));
             return dialog;
         }
+        private static void ToggleMaximized(Window dialog) { dialog.WindowState = dialog.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }
         private static void ClipPopupSurface(FrameworkElement surface)
         {
             Action update = () => surface.Clip = new RectangleGeometry(new Rect(0, 0, surface.ActualWidth, surface.ActualHeight), 8, 8);
@@ -104,40 +105,11 @@ namespace ClipboardPlusPlus
                 var preview = await ImageCache.Read(entry, 0);
                 if (exitRequested || !window.IsVisible || Selected != entry) return;
                 if (preview == null) { Toast("图片文件已丢失或无法读取"); return; }
-                var bitmap = preview.Bitmap;
-                int width = bitmap.PixelWidth, height = bitmap.PixelHeight;
-                var dialog = NewDialog("快速查看 · " + preview.Dimensions, 880, 630);
-                dialog.ResizeMode = ResizeMode.CanResize; dialog.MinWidth = 500; dialog.MinHeight = 350;
-                dialog.SourceInitialized += delegate
+                ShowPicture("快速查看 · " + preview.Dimensions, preview.Bitmap, delegate(Image image)
                 {
-                    HwndSource.FromHwnd(new WindowInteropHelper(dialog).Handle).AddHook(Native.MaximizeToWorkArea);
-                    dialog.WindowState = WindowState.Maximized;
-                };
-                dialog.Resources["DialogSurfaceBrush"] = Color("#2A241F");
-                dialog.Resources["ScrollThumbBrush"] = Color("#4DFFF8EC"); dialog.Resources["ScrollThumbHoverBrush"] = Color("#8CFFF8EC");
-                var layout = new Grid(); layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
-                var image = new Image { Source = bitmap, Width = width, Height = height, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                image.Cursor = Cursors.Hand; image.ToolTip = "拖动到桌面或文件夹保存图片";
-                EnableImageDrag(image, () => entry, null);
-                double scale = Math.Min(1, Math.Min(820.0 / width, 520.0 / height));
-                var transform = new ScaleTransform(scale, scale); image.LayoutTransform = transform;
-                var scroll = new ScrollViewer { Content = image, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(20) };
-                layout.Children.Add(scroll);
-                var toolbar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                var minus = new Button { Content = "−", Background = Brushes.Transparent, Foreground = Brushes.White, FontSize = 18, Width = 38 };
-                var plus = new Button { Content = "+", Background = Brushes.Transparent, Foreground = Brushes.White, FontSize = 18, Width = 38 };
-                var label = new TextBlock { Text = (scale * 100).ToString("0") + "%", Foreground = Color("#D8CCBB"), Width = 60, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
-                Action<double> zoom = factor => { double value = Math.Max(0.05, Math.Min(4, factor)); transform.ScaleX = transform.ScaleY = value; label.Text = (value * 100).ToString("0") + "%"; };
-                minus.Click += delegate { zoom(transform.ScaleX / 1.2); }; plus.Click += delegate { zoom(transform.ScaleX * 1.2); };
-                var fit = new Button { Content = "适应窗口", Background = Brushes.Transparent, Foreground = Color("#E5DACB"), Margin = new Thickness(15, 0, 0, 0) };
-                fit.Click += delegate { zoom(Math.Min(1, Math.Min(Math.Max(10, scroll.ViewportWidth - 20) / width, Math.Max(10, scroll.ViewportHeight - 20) / height))); };
-                dialog.Loaded += delegate { dialog.UpdateLayout(); zoom(Math.Min(1, Math.Min(Math.Max(10, scroll.ViewportWidth - 20) / width, Math.Max(10, scroll.ViewportHeight - 20) / height))); };
-                var actual = new Button { Content = "100%", Background = Brushes.Transparent, Foreground = Color("#E5DACB") }; actual.Click += delegate { zoom(1); };
-                toolbar.Children.Add(minus); toolbar.Children.Add(label); toolbar.Children.Add(plus); toolbar.Children.Add(fit); toolbar.Children.Add(actual);
-                Grid.SetRow(toolbar, 1); layout.Children.Add(toolbar);
-                dialog.PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) { zoom(transform.ScaleX * (e.Delta > 0 ? 1.15 : 1 / 1.15)); e.Handled = true; };
-                dialog.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Escape || e.Key == Key.Space) { dialog.Close(); e.Handled = true; } };
-                dialog.Content = layout; dialog.ShowDialog(); image.Source = null;
+                    image.Cursor = Cursors.Hand; image.ToolTip = "拖动到桌面或文件夹保存图片";
+                    EnableImageDrag(image, () => entry, null);
+                });
             }
             finally { imagePreviewPending = false; QueueGallerySelection(); }
         }

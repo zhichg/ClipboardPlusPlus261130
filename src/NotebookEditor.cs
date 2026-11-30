@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -10,6 +11,21 @@ using System.Windows.Media.Imaging;
 
 namespace ClipboardPlusPlus
 {
+    // While any program listens for UI Automation events (input methods and capture tools do), WPF keeps an automation
+    // object for every table cell, link and picture of a note and measures each one again after every layout. The note's
+    // text stays readable through the text pattern; its parts are listed for screen readers only.
+    internal sealed class NotebookPeer : RichTextBoxAutomationPeer
+    {
+        internal NotebookPeer(RichTextBox owner) : base(owner) { }
+        protected override System.Collections.Generic.List<AutomationPeer> GetChildrenCore() { return Native.ScreenReaderRunning ? base.GetChildrenCore() : null; }
+    }
+
+    // One section of the folded reading view.
+    internal sealed class NotebookReadingBox : RichTextBox
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() { return new NotebookPeer(this); }
+    }
+
     // Keep the plain-text index used by search, excerpts and timestamps while editing a FlowDocument.
     public sealed partial class NotebookEditor : RichTextBox
     {
@@ -32,6 +48,7 @@ namespace ClipboardPlusPlus
             Document = CreateDocument();
             IsDocumentEnabled = true;
             NotebookImageOutline.Attach(this);
+            NotebookQuoteBar.Attach(this);
             PreviewTextInput += delegate(object sender, TextCompositionEventArgs e)
             {
                 if (ChecklistItemFrom(e.OriginalSource) != null) return;
@@ -50,6 +67,7 @@ namespace ClipboardPlusPlus
             CommandManager.AddPreviewExecutedHandler(this, OnClipboardCommand);
             CommandManager.AddPreviewCanExecuteHandler(this, OnPasteAvailability);
         }
+        protected override AutomationPeer OnCreateAutomationPeer() { return new NotebookPeer(this); }
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool IsClipboardFormatAvailable(uint format);
         private static readonly uint[] PasteFormats = { 13, 1, 2, 8,
@@ -125,7 +143,7 @@ namespace ClipboardPlusPlus
             }
             return found;
         }
-        private FlowDocument CreateDocument()
+        internal static FlowDocument CreateDocument()
         {
             var doc = new FlowDocument { PagePadding = new Thickness(0), FontSize = 14, FontFamily = new FontFamily("SimSun, Microsoft YaHei UI"), Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#382C23")) };
             doc.Resources.Add(typeof(Paragraph), new Style(typeof(Paragraph)) { Setters = { new Setter(Paragraph.MarginProperty, new Thickness(0, 0, 0, 6)) } });
@@ -257,12 +275,12 @@ namespace ClipboardPlusPlus
                 // Build off-screen and replace once. Mutating a live image document in place can
                 // leave Windows TSF/IME character offsets stale while a selection notification runs.
                 var document = CreateDocument();
-                new TextRange(document.ContentStart, document.ContentEnd).Text = note.Text ?? "";
-                if (!string.IsNullOrEmpty(note.RichFile))
+                if (string.IsNullOrEmpty(note.RichFile)) new TextRange(document.ContentStart, document.ContentEnd).Text = note.Text ?? "";
+                else
                 {
                     string path = Store.Resolve(note.RichFile);
                     if (path == null || !File.Exists(path)) throw new IOException("记事本格式文件丢失，请从历史版本恢复");
-                    using (var stream = File.OpenRead(path)) new TextRange(document.ContentStart, document.ContentEnd).Load(stream, DataFormats.XamlPackage);
+                    NotebookPackage.Load(document, File.ReadAllBytes(path));
                 }
                 newline = (note.Text ?? "").Contains("\r\n") ? "\r\n" : "\n";
                 var rows = NotebookChecklist.Restore(document) > 0 ? NotebookChecklist.Blocks(document) : new System.Collections.Generic.List<BlockUIContainer>();

@@ -33,24 +33,24 @@ namespace ClipboardPlusPlus
         [DllImport("user32.dll")] internal static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] internal static extern IntPtr MonitorFromRect(ref Rect rect, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Auto)] internal static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
-        internal static IntPtr MaximizeToWorkArea(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam, ref bool handled)
+        [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] private static extern bool SystemParametersInfo(uint action, uint size, ref int value, uint update);
+        // Narrator and other screen readers set this while they run (SPI_GETSCREENREADER).
+        internal static bool ScreenReaderRunning { get { int value = 0; return SystemParametersInfo(0x0046, 0, ref value, 0) && value != 0; } }
+        // Answers WM_GETMINMAXINFO: maximized, the window covers its monitor's work area; dragged, it keeps its smallest size.
+        internal static bool LimitSize(IntPtr hwnd, IntPtr lparam, int minWidth, int minHeight)
         {
-            // Transparent WPF windows otherwise maximize beyond the monitor's work area.
-            if (message == 0x0024) // WM_GETMINMAXINFO
-            {
-                var monitor = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
-                if (GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref monitor)) // MONITOR_DEFAULTTONEAREST
-                {
-                    var limits = (MinMaxInfo)Marshal.PtrToStructure(lparam, typeof(MinMaxInfo));
-                    limits.MaxPosition.X = monitor.Work.Left - monitor.Monitor.Left;
-                    limits.MaxPosition.Y = monitor.Work.Top - monitor.Monitor.Top;
-                    limits.MaxSize.X = monitor.Work.Right - monitor.Work.Left;
-                    limits.MaxSize.Y = monitor.Work.Bottom - monitor.Work.Top;
-                    Marshal.StructureToPtr(limits, lparam, false);
-                    handled = true;
-                }
-            }
-            return IntPtr.Zero;
+            var monitor = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (!GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref monitor)) return false; // MONITOR_DEFAULTTONEAREST
+            var limits = (MinMaxInfo)Marshal.PtrToStructure(lparam, typeof(MinMaxInfo));
+            limits.MaxPosition.X = monitor.Work.Left - monitor.Monitor.Left;
+            limits.MaxPosition.Y = monitor.Work.Top - monitor.Monitor.Top;
+            limits.MaxSize.X = monitor.Work.Right - monitor.Work.Left;
+            limits.MaxSize.Y = monitor.Work.Bottom - monitor.Work.Top;
+            limits.MinTrackSize.X = Math.Max(limits.MinTrackSize.X, minWidth);
+            limits.MinTrackSize.Y = Math.Max(limits.MinTrackSize.Y, minHeight);
+            Marshal.StructureToPtr(limits, lparam, false);
+            return true;
         }
         internal static bool RequestForegroundShow(IntPtr hwnd, IntPtr previous)
         {

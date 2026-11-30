@@ -62,6 +62,8 @@ namespace ClipboardPlusPlus
         }
         internal static void SetCode(Paragraph paragraph, double body)
         {
+            // An empty quote line can become the code block; the quote's bar would keep it from reading as one.
+            paragraph.ClearValue(Block.BorderBrushProperty); paragraph.ClearValue(Block.BorderThicknessProperty);
             paragraph.FontFamily = CodeFont; paragraph.Background = Fill(CodeColor); paragraph.Padding = CodeInset;
             paragraph.Margin = new Thickness(0, 4, 0, 10); paragraph.TextIndent = 0; paragraph.FontSize = body;
             var content = new TextRange(paragraph.ContentStart, paragraph.ContentEnd);
@@ -209,6 +211,8 @@ namespace ClipboardPlusPlus
         internal static readonly Regex BulletMark = new Regex(@"^[ \t]*[-*+－][ 　]+(?=\S)", RegexOptions.CultureInvariant);
         internal static readonly Regex NumberMark = new Regex(@"^[ \t]*(?<n>\d{1,9})[.)][ 　]+(?=\S)", RegexOptions.CultureInvariant);
         internal static readonly Regex QuoteMark = new Regex(@"^ {0,3}(?:>(?![>＞》])[ 　]?|[＞》](?![>＞》])[ 　]+)(?=\S)", RegexOptions.CultureInvariant);
+        // The mark alone: an empty line of the quote above or below it. On its own it is just a character.
+        internal static readonly Regex QuoteBlank = new Regex(@"^ {0,3}[>＞》][^\S\n]*$", RegexOptions.CultureInvariant);
         internal static readonly Regex FenceMark = new Regex(@"^ {0,3}(?<f>`{3,}|~{3,})[ \t]*(?<info>[^`\s]*)[ \t]*$", RegexOptions.CultureInvariant);
         internal static readonly Regex TableRow = new Regex(@"^[ \t]*\|.*\|[ \t]*$", RegexOptions.CultureInvariant);
         internal static readonly Regex TableRule = new Regex(@"^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$", RegexOptions.CultureInvariant);
